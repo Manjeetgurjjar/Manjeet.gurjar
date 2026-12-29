@@ -1,0 +1,34 @@
+name: FOLIO group and reader integration check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact source archive
+        shell: pwsh
+        run: |
+          $zip = 'FOLIO_1.0_Group_Reader_Integration_Checkpoint.zip'
+          $expected = 'f000dd0586e0f1b6a0429c5caece77834ee0a155ae09f959732c704f0dc01156'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Source hash mismatch' }
+          Expand-Archive -Path $zip -DestinationPath workspace
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+      - working-directory: workspace/folio
+        run: flutter pub get --enforce-lockfile
+      - working-directory: workspace/folio
+        run: dart tool/domain_smoke.dart
+      - working-directory: workspace/folio
+        run: dart tool/archive_smoke.dart
+      - working-directory: workspace/folio
+        run: flutter analyze --no-fatal-infos
+      - working-directory: workspace/folio
+        run: flutter test --no-pub
+      - working-directory: workspace/folio
+        run: flutter build windows --release --no-pub
