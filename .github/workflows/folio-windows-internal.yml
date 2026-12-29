@@ -25,10 +25,14 @@ jobs:
         run: |
           flutter doctor -v
           $inno = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (!(Test-Path $inno)) {
-            choco install innosetup -y --no-progress
-            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          if (!(Test-Path $inno) -or ((Get-Item $inno).VersionInfo.FileVersionRaw -lt [version]'6.3')) {
+            choco upgrade innosetup --version=6.4.3 -y --no-progress --force
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup upgrade failed' }
           }
+          if (!(Test-Path $inno)) { throw 'Inno Setup compiler not found' }
+          $version = (Get-Item $inno).VersionInfo.FileVersionRaw
+          Write-Host "Inno Setup compiler version: $version"
+          if ($version -lt [version]'6.3') { throw 'Inno Setup 6.3+ is required' }
       - name: Compile, test, install, launch and uninstall
         shell: pwsh
         working-directory: workspace/folio
