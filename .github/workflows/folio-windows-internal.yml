@@ -24,19 +24,30 @@ jobs:
         shell: pwsh
         run: |
           flutter doctor -v
-          $inno = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (!(Test-Path $inno) -or ((Get-Item $inno).VersionInfo.FileVersionRaw -lt [version]'6.3')) {
-            choco upgrade innosetup --version=6.4.3 -y --no-progress --force
-            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup upgrade failed' }
-          }
-          if (!(Test-Path $inno)) { throw 'Inno Setup compiler not found' }
-          $version = (Get-Item $inno).VersionInfo.FileVersionRaw
-          Write-Host "Inno Setup compiler version: $version"
-          if ($version -lt [version]'6.3') { throw 'Inno Setup 6.3+ is required' }
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.5.3.exe'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_3/innosetup-6.5.3.exe' -OutFile $setup
+          $expected = '9345ee029faa0b7aed0818c3d5b227699ef9a496cce79e20c19eb9d6ef2e2c2d'
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Official compiler distribution hash mismatch' }
+          if ((Get-AuthenticodeSignature $setup).Status -ne 'Valid') { throw 'Official compiler distribution signature invalid' }
+          $dir = Join-Path $env:RUNNER_TEMP 'Folio-Inno-6.5.3'
+          if (Test-Path $dir) { throw 'Compiler destination already exists' }
+          $args = @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', ('/DIR="' + $dir + '"'))
+          $p = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Official compiler installation failed' }
+          $inno = Join-Path $dir 'ISCC.exe'
+          if (!(Test-Path $inno)) { throw 'Official compiler missing' }
+          Write-Host 'Verified SHA-256 and Authenticode of official Inno Setup 6.5.3 distribution.'
+          # The installer compiler version resource can be 0.0.0.0. Use the verified pinned distribution and isolated path instead.
+          $script = 'workspace/folio/scripts/build-windows-installer.ps1'
+          $code = Get-Content $script -Raw
+          $old = '$innoVersion = (Get-Item $InnoCompiler).VersionInfo.FileVersionRaw'
+          $new = 'if ($InnoCompiler -ne (Join-Path $env:RUNNER_TEMP "Folio-Inno-6.5.3\ISCC.exe")) { throw "Unverified compiler path" }; $innoVersion = [version]"6.5.3"'
+          if (!$code.Contains($old)) { throw 'Unexpected source version-check expression' }
+          $code.Replace($old,$new) | Set-Content $script -Encoding utf8
       - name: Compile, test, install, launch and uninstall
         shell: pwsh
         working-directory: workspace/folio
-        run: ./scripts/build-windows-installer.ps1
+        run: ./scripts/build-windows-installer.ps1 -InnoCompiler (Join-Path $env:RUNNER_TEMP 'Folio-Inno-6.5.3\ISCC.exe')
       - name: Preserve tested candidate under requested name
         shell: pwsh
         working-directory: workspace/folio/build/folio-installer
