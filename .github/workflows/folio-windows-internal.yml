@@ -1,0 +1,53 @@
+name: FOLIO Windows x64 internal installer
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and expand saved source
+        shell: pwsh
+        run: |
+          $zip = 'FOLIO_Windows_x64_Installer_Build_Package.zip'
+          $expected = '67a7a3ffc52fcdc636a08b6d5147326d0dfc3fb7f520d96abf962b8c102018ef'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Source checksum mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath workspace
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+      - name: Verify installed Windows tools
+        shell: pwsh
+        run: |
+          flutter doctor -v
+          $inno = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $inno)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+      - name: Compile, test, install, launch and uninstall
+        shell: pwsh
+        working-directory: workspace/folio
+        run: ./scripts/build-windows-installer.ps1
+      - name: Preserve tested candidate under requested name
+        shell: pwsh
+        working-directory: workspace/folio/build/folio-installer
+        run: |
+          $before = (Get-FileHash FOLIO-Windows-x64-Setup.exe -Algorithm SHA256).Hash
+          Rename-Item FOLIO-Windows-x64-Setup.exe FOLIO_Setup_x64.exe
+          $after = (Get-FileHash FOLIO_Setup_x64.exe -Algorithm SHA256).Hash
+          if ($before -ne $after) { throw 'Installer changed while renaming' }
+          ($after.ToLowerInvariant() + '  FOLIO_Setup_x64.exe') | Set-Content SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FOLIO-Windows-x64-INTERNAL
+          path: |
+            workspace/folio/build/folio-installer/FOLIO_Setup_x64.exe
+            workspace/folio/build/folio-installer/SHA256SUMS.txt
+            workspace/folio/build/folio-installer/WINDOWS-SMOKE.json
+          if-no-files-found: error
+          retention-days: 14
