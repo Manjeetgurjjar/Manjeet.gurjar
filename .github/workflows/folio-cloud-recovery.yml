@@ -1,0 +1,37 @@
+name: FOLIO cloud recovery internal verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact source archive
+        shell: pwsh
+        run: |
+          $zip = 'FOLIO_1.0_Cloud_Recovery_Test_Candidate.zip'
+          $expected = '56e32232b2b79faf106138a9d038b34d66b851db533cb784a42645e16b0760bb'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Source hash mismatch' }
+          Expand-Archive -Path $zip -DestinationPath workspace
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+      - name: Resolve locked dependencies
+        working-directory: workspace/folio
+        run: flutter pub get --enforce-lockfile
+      - name: Verify domain and cloud integrity helpers
+        working-directory: workspace/folio
+        run: dart tool/domain_smoke.dart
+      - name: Static analysis
+        working-directory: workspace/folio
+        run: flutter analyze --no-fatal-infos
+      - name: Flutter unit and widget tests
+        working-directory: workspace/folio
+        run: flutter test --no-pub
+      - name: Native Windows compilation only
+        working-directory: workspace/folio
+        run: flutter build windows --release --no-pub
