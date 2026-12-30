@@ -1,4 +1,4 @@
-name: FOLIO group ownership integration verification
+name: FOLIO integrated checkpoint verification
 on: workflow_dispatch
 permissions:
   contents: read
@@ -22,8 +22,8 @@ jobs:
         shell: python
         run: |
           import hashlib, pathlib, zipfile
-          p = pathlib.Path('FOLIO_1.0_Group_Ownership_Integration_Checkpoint.zip')
-          assert hashlib.sha256(p.read_bytes()).hexdigest() == '8ae754173870d7adbba1dd3b1c30c938203fd9d3b1816fe8c97419ee6911af1c'
+          p = pathlib.Path('FOLIO_1.0_Local_Index_Reliability_Checkpoint.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == 'fee619c5e8f5449edeb9aa3851df5d76309a1f2e7f19831a0326f45ae0dc559b'
           with zipfile.ZipFile(p) as z:
               z.extractall('candidate')
       - if: matrix.target == 'android'
