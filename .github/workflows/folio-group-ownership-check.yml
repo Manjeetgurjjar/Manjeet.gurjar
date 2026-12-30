@@ -1,0 +1,62 @@
+name: FOLIO group ownership integration verification
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows
+            os: windows-latest
+          - target: linux
+            os: ubuntu-latest
+          - target: android
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and extract source checkpoint
+        shell: python
+        run: |
+          import hashlib, pathlib, zipfile
+          p = pathlib.Path('FOLIO_1.0_Group_Ownership_Integration_Checkpoint.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == '8ae754173870d7adbba1dd3b1c30c938203fd9d3b1816fe8c97419ee6911af1c'
+          with zipfile.ZipFile(p) as z:
+              z.extractall('candidate')
+      - if: matrix.target == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+      - if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev
+      - working-directory: candidate
+        run: flutter pub get
+      - if: matrix.target != 'android'
+        working-directory: candidate
+        run: dart tool/domain_smoke.dart
+      - if: matrix.target != 'android'
+        working-directory: candidate
+        run: dart tool/archive_smoke.dart
+      - if: matrix.target != 'android'
+        working-directory: candidate
+        run: flutter analyze --no-fatal-infos
+      - if: matrix.target != 'android'
+        working-directory: candidate
+        run: flutter test
+      - if: matrix.target == 'windows'
+        working-directory: candidate
+        run: flutter build windows
+      - if: matrix.target == 'linux'
+        working-directory: candidate
+        run: flutter build linux
+      - if: matrix.target == 'android'
+        working-directory: candidate
+        run: flutter build apk --debug
