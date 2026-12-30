@@ -22,8 +22,8 @@ jobs:
         shell: python
         run: |
           import hashlib, pathlib, zipfile
-          p = pathlib.Path('FOLIO_1.0_Local_Index_Reliability_Checkpoint.zip')
-          assert hashlib.sha256(p.read_bytes()).hexdigest() == 'fee619c5e8f5449edeb9aa3851df5d76309a1f2e7f19831a0326f45ae0dc559b'
+          p = pathlib.Path('FOLIO_1.0_Cloud_Resource_Limits_Checkpoint.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == '37e843ce11a04dd98f930a56fd75dd3416466be7efd0e67755511a42ae9f4029'
           with zipfile.ZipFile(p) as z:
               z.extractall('candidate')
       - if: matrix.target == 'android'
